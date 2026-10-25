@@ -19,10 +19,10 @@ public:
       target_rpms_{0.0f, 0.0f, 0.0f, 0.0f},
       current_rpms_{0.0f, 0.0f, 0.0f, 0.0f},
       motor_controllers_{
-          MotorController{0.15f, 0.05f, 0.0f}, // Motor 0 (足回り 1台目)
-          MotorController{0.15f, 0.05f, 0.0f}, // Motor 1 (足回り 2台目)
-          MotorController{0.15f, 0.05f, 0.0f}, // Motor 2 (足回り 3台目)
-          MotorController{0.15f, 0.05f, 0.0f}  // Motor 3 (足回り 4台目)
+          MotorController{0.23f, 0.78f, 0.0f}, // Motor 0 (足回り 1台目)
+          MotorController{0.23f, 0.78f, 0.0f}, // Motor 1 (足回り 2台目)
+          MotorController{0.23f, 0.78f, 0.0f}, // Motor 2 (足回り 3台目)
+          MotorController{0.23f, 0.78f, 0.0f}  // Motor 3 (足回り 4台目)
       }
     {
         // Joyサブスクライバ（目標値の更新）
@@ -92,10 +92,11 @@ private:
         const double r = 0.05; // 車輪の半径 [m]
 
         for (int i = 0; i < 4; ++i) {
-            double u_i = -vx * std::sin(alphas[i]) + vy * std::cos(alphas[i]) + L * omega;
+            double u_i = vx * std::sin(alphas[i]) + vy * std::cos(alphas[i]) + L * omega;
             double rpm = (60.0 * u_i) / (2.0 * M_PI * r);
 
-            target_rpms_[i] = static_cast<float>(rpm);
+            // 目標RPMを -230.0 〜 230.0 に制限する
+            target_rpms_[i] = std::clamp(static_cast<float>(rpm), -230.0f, 230.0f);
         }
     }
 
@@ -115,6 +116,7 @@ private:
     }
 
     // 一定周期で呼ばれるPI制御ループ
+    // 一定周期で呼ばれるPI制御ループ
     void control_loop()
     {
         const float dt = 0.02f; // タイマー周期（20ms = 0.02s）
@@ -124,21 +126,17 @@ private:
             // 1. 偏差（エラー）の計算
             float error = target_rpms_[i] - current_rpms_[i];
 
-            // 2. 個別ゲインを用いたP項の計算
-            float p_out = motor_controllers_[i].kp * error;
-
-            // 3. 偏差の積分（仮更新）
+            // 2. 偏差の積分（Temp更新）
             float temp_integral = motor_controllers_[i].integral_error + error * dt;
-            float i_out = motor_controllers_[i].ki * temp_integral;
 
-            // 4. 指令値の暫定合計
-            float raw_output = p_out + i_out;
+            // 3. hassyaの記述スタイルをベースにPI制御量を1つの式で計算
+            float output = (error * motor_controllers_[i].kp) + (temp_integral * motor_controllers_[i].ki);
 
-            // 5. クランプ処理 (-100 〜 100 に制限) ＆ アンチワインドアップ
-            float clamped_output = std::clamp(raw_output, -100.0f, 100.0f);
+            // 4. クランプ処理 (-100 〜 100 に制限) ＆ アンチワインドアップ
+            float clamped_output = std::clamp(output, -100.0f, 100.0f);
 
             // 飽和していない場合のみ積分値を更新
-            if (raw_output == clamped_output) {
+            if (output == clamped_output) {
                 motor_controllers_[i].integral_error = temp_integral;
             }
 
@@ -149,6 +147,17 @@ private:
 
             control_outputs[i] = clamped_output;
         }
+
+        RCLCPP_INFO_THROTTLE(this->get_logger(), *this->get_clock(), 1000,
+            "\n[Motor 0] Target: %6.1f | Current: %6.1f\n"
+            "[Motor 1] Target: %6.1f | Current: %6.1f\n"
+            "[Motor 2] Target: %6.1f | Current: %6.1f\n"
+            "[Motor 3] Target: %6.1f | Current: %6.1f",
+            target_rpms_[0], current_rpms_[0],
+            target_rpms_[1], current_rpms_[1],
+            target_rpms_[2], current_rpms_[2], // ※もし変数名が違ったら current_rpms_[2] にしてください
+            target_rpms_[3], current_rpms_[3]
+        );
 
         // --- 送信 ---
         auto out_msg = std_msgs::msg::Float32MultiArray();

@@ -119,13 +119,12 @@ private:
         if (last_button2_state_ == 0 && current_button2_state == 1) {
             servo_toggle_state_ = !servo_toggle_state_; // 1回目: true, 2回目: false
             
-            // 1回目（true）なら90度、2回目（false）なら0度
-            int servo_target_angle = servo_toggle_state_ ? 90 : 0; 
-            RCLCPP_INFO(this->get_logger(), "Servo target angle: %d", servo_target_angle);
+            // 文字 't' をログに出力（もし文字として確認したい場合）
+            RCLCPP_INFO(this->get_logger(), "Send character: t");
 
-            // シリアルポート経由でESP32に数値を送信（改行付き）
+            // シリアルポート経由でESP32に文字 't' と改行を送信
             if (serial_fd_ != -1) {
-                std::string data_str = std::to_string(servo_target_angle) + "\n";
+                std::string data_str = "t\n"; // 文字 't' と改行文字
                 write(serial_fd_, data_str.c_str(), data_str.length());
             }
         }
@@ -134,9 +133,9 @@ private:
         // --- 3. その他のモーター制御 ---
         m3_target_speed_ = 0.0f;
         if (msg->buttons[11] == 1) {
-            m3_target_speed_ = -35.0f;
+            m3_target_speed_ = -45.0f;
         } else if (msg->buttons[12] == 1) {
-            m3_target_speed_ = 10.0f;
+            m3_target_speed_ = 15.0f;
         }
 
         m2_target_speed_ = 0.0f;
@@ -162,7 +161,7 @@ private:
             const float Kd = 0.00f; // 必要に応じて調整してください
 
             m1_target_speed = (error * Kp) + (error_integral_ * Ki) + (error_derivative * Kd);
-            m1_target_speed = 50.0f;
+            //m1_target_speed = 100.0f;
 
 
             if (m1_target_speed > 100.0f) m1_target_speed = 100.0f;
