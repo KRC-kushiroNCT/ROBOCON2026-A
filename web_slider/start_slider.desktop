@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=スライダー起動
+Comment=rosbridge・ノード・スライダー画面をまとめて起動
+Exec=bash -c "/home/kushi_a/Desktop/start_slider.sh; read -p 'Enter で閉じる'"
+Icon=utilities-terminal
+Terminal=true

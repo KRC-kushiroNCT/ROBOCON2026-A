@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
     <meta charset="UTF-8">
-    <title>ROS2 Control Terminal (800x600 Optimized)</title>
+    <title>ROS2 Control Terminal (800x480 Optimized)</title>
     <!-- rosbridgeクライアント -->
     <script src="./roslib.min.js"></script>
     <style>
@@ -17,18 +17,29 @@
             --success: #34d399;
         }
 
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            background-color: var(--bg);
-            color: var(--text-main);
-            width: 770px;
-            height: 570px;
-            margin: 15px auto;
+        html, body {
+            margin: 0;
             padding: 0;
-            box-sizing: border-box;
+            width: 100%;
+            height: 100%;
             overflow: hidden;
+            background-color: var(--bg);
+        }
+
+        /* 常に800x480で描画し、ウィンドウの大きさに合わせて全体を拡大縮小する */
+        #app {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            color: var(--text-main);
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 800px;
+            height: 480px;
+            padding: 15px;
+            box-sizing: border-box;
             display: flex;
             flex-direction: column;
+            transform-origin: top left;
         }
 
         header {
@@ -232,10 +243,41 @@
             border-bottom: none;
         }
 
-        /* 3段目：トピックの中身 */
+        /* 3段目：トピックの中身 ＋ 通信の切り替え */
         .bottom-section {
             flex-grow: 1;
             min-height: 0;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        /* 通信モード切替（Comm Link） */
+        .comm-buttons {
+            display: flex;
+            flex-direction: row;
+            gap: 8px;
+            flex-grow: 1;
+            margin-top: 4px;
+        }
+
+        .comm-buttons button {
+            flex: 1;
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        .comm-current {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            flex-shrink: 0;
+        }
+
+        .comm-buttons button.active {
+            background-color: var(--accent-glow);
+            border-color: var(--accent);
+            color: var(--accent);
+            font-weight: 600;
         }
 
         .payload-box {
@@ -255,6 +297,7 @@
     </style>
 </head>
 <body>
+<div id="app">
 
     <header>
         <h2>ROS2 Control Terminal</h2>
@@ -314,14 +357,39 @@
             </div>
         </div>
 
-        <!-- 3段目：トピックの中身 -->
-        <div class="card bottom-section">
-            <div class="card-title">Payload Monitor // <span id="selected-topic-name" style="color:var(--accent);">None</span></div>
-            <div id="topic-payload" class="payload-box">トピックを選択してください</div>
+        <!-- 3段目：トピックの中身 ＋ 通信の切り替え -->
+        <div class="bottom-section">
+            <div class="card">
+                <div class="card-title">Payload Monitor // <span id="selected-topic-name" style="color:var(--accent);">None</span></div>
+                <div id="topic-payload" class="payload-box">トピックを選択してください</div>
+            </div>
+            <div class="card">
+                <div class="card-title">Comm Link</div>
+                <div class="comm-current">選択: <span id="comm-mode-label" style="color:var(--text-main);">未設定</span>
+                    ／ 使用中: <span id="comm-active">--</span></div>
+                <div class="comm-buttons">
+                    <button id="btn-auto" onclick="setCommMode('AUTO')">自動</button>
+                    <button id="btn-wifi" onclick="setCommMode('WIFI_6GHZ')">WiFi</button>
+                    <button id="btn-im920" onclick="setCommMode('IM920S')">IM920s</button>
+                </div>
+            </div>
         </div>
     </div>
 
+</div>
+
 <script>
+// 800x480 の画面をウィンドウに収まるよう拡大縮小（中央寄せ）
+const app = document.getElementById("app");
+function fitApp() {
+    const scale = Math.min(window.innerWidth / 800, window.innerHeight / 480);
+    const offsetX = (window.innerWidth - 800 * scale) / 2;
+    const offsetY = (window.innerHeight - 480 * scale) / 2;
+    app.style.transform = "translate(" + offsetX + "px, " + offsetY + "px) scale(" + scale + ")";
+}
+window.addEventListener("resize", fitApp);
+fitApp();
+
 const slider = document.getElementById("slider");
 const value  = document.getElementById("value");
 const rpmTarget = document.getElementById("rpm-target");
@@ -338,7 +406,7 @@ let currentSub = null;
 let selectedTopicName = "";
 
 const ros = new ROSLIB.Ros({
-    url: "ws://192.168.11.3:9090"
+    url: "ws://" + (location.hostname || "localhost") + ":9090"
 });
 
 ros.on("connection", function () {
@@ -458,6 +526,71 @@ function changeValue(amount) {
     let currentVal = parseInt(slider.value);
     updateAndPublish(currentVal + amount);
 }
+
+// 通信モード切替（AUTO / WIFI_6GHZ / IM920S を /comm_mode に送信。im920s_bridge.py tx が受け取る）
+const COMM_MODE_NAMES = { AUTO: "自動", WIFI_6GHZ: "WiFi", IM920S: "IM920s" };
+const commModeLabel = document.getElementById("comm-mode-label");
+const commActive = document.getElementById("comm-active");
+const commButtons = {
+    AUTO: document.getElementById("btn-auto"),
+    WIFI_6GHZ: document.getElementById("btn-wifi"),
+    IM920S: document.getElementById("btn-im920")
+};
+
+const commModeTopic = new ROSLIB.Topic({
+    ros: ros,
+    name: "/comm_mode",
+    messageType: "std_msgs/msg/String",
+    latch: true
+});
+
+function showCommMode(mode) {
+    commModeLabel.textContent = COMM_MODE_NAMES[mode] || mode;
+    for (const m in commButtons) {
+        commButtons[m].classList.toggle("active", m === mode);
+    }
+}
+
+// 1回タップですぐ切り替える（確認なし）
+function setCommMode(mode) {
+    if (!ros.isConnected) {
+        commActive.textContent = "rosbridge に接続されていません";
+        commActive.style.color = "#f87171";
+        return;
+    }
+    commModeTopic.publish(new ROSLIB.Message({ data: mode }));
+    showCommMode(mode);
+}
+
+// 他の端末やロボット側からの変更も表示に反映
+commModeTopic.subscribe(function (message) {
+    showCommMode(message.data);
+});
+
+// 実際に使っている経路と Wi-Fi の遅延（im920s_bridge.py tx が /im920s/status に流す）
+const SELECT_TO_MODE = { auto: "AUTO", wifi: "WIFI_6GHZ", im920s: "IM920S" };
+let lastStatusTime = 0;
+new ROSLIB.Topic({
+    ros: ros,
+    name: "/im920s/status",
+    messageType: "std_msgs/msg/String"
+}).subscribe(function (message) {
+    const s = JSON.parse(message.data);
+    lastStatusTime = Date.now();
+    showCommMode(SELECT_TO_MODE[s.select]);
+    const rtt = (s.rtt_ms === null) ? "-" : s.rtt_ms + "ms";
+    commActive.textContent = (s.active === "im920s" ? "IM920s" : "WiFi") + "（遅延 " + rtt + "）"
+        + (s.radio_ok === false ? " ※IM920s の USB 切断中" : "");
+    commActive.style.color = (s.active === "im920s") ? "#fbbf24" : "var(--success)";
+});
+
+// 状態が届かなくなったら（IM920s ノードが止まっている）表示を戻す
+setInterval(function () {
+    if (Date.now() - lastStatusTime > 2000) {
+        commActive.textContent = "IM920s ノードなし";
+        commActive.style.color = "var(--text-muted)";
+    }
+}, 1000);
 </script>
 
 </body>

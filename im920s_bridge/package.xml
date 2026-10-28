@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>im920s_bridge</name>
+  <version>1.0.0</version>
+  <description>IM920s で /joy と /slider_value をロボットへ送る代替通信（Wi-Fi と自動・手動で切り替え、切れたら停止）</description>
+  <maintainer email="ten049ten@gmail.com">kushiro-robo-test</maintainer>
+  <license>MIT</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>rclcpp</depend>
+  <depend>sensor_msgs</depend>
+  <depend>std_msgs</depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>
