@@ -19,9 +19,11 @@ public:
     {
         // --- シリアルポートの初期化 (例: /dev/ttyUSB0, ボーレート 115200) ---
         // ※環境に合わせて /dev/ttyUSB0 や /dev/ttyACM0 に変更してください
-        serial_fd_ = open("/dev/ttyUSB2", O_RDWR | O_NOCTTY | O_NDELAY);
+        // ポートは起動時に -p serial_port:=... で変えられる（指定しなければ /dev/ttyUSB2）
+        const std::string serial_port = this->declare_parameter<std::string>("serial_port", "/dev/ttyUSB2");
+        serial_fd_ = open(serial_port.c_str(), O_RDWR | O_NOCTTY | O_NDELAY);
         if (serial_fd_ == -1) {
-            RCLCPP_WARN(this->get_logger(), "Failed to open serial port!");
+            RCLCPP_WARN(this->get_logger(), "Failed to open serial port %s!", serial_port.c_str());
         } else {
             struct termios options;
             tcgetattr(serial_fd_, &options);
@@ -33,7 +35,7 @@ public:
             options.c_cflag &= ~CSIZE;
             options.c_cflag |= CS8;
             tcsetattr(serial_fd_, TCSANOW, &options);
-            RCLCPP_INFO(this->get_logger(), "Serial port opened successfully.");
+            RCLCPP_INFO(this->get_logger(), "Serial port %s opened successfully.", serial_port.c_str());
         }
 
         // ジョイスティックの購読
